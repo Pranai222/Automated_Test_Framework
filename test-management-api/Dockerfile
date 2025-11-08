@@ -1,5 +1,7 @@
 # Start from a reliable Java environment
-FROM openjdk:17-jdk-slim
+FROM eclipse-temurin:17-jdk-jammy
+
+
 
 # Define the JAR file location created by Maven
 ARG JAR_FILE=target/*.jar

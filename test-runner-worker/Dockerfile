@@ -1,11 +1,18 @@
-# Start from a reliable Java environment
-FROM openjdk:17-jdk-slim
+# Start from Java 17 base
+FROM eclipse-temurin:17-jdk-jammy
 
-# Define the JAR file location created by Maven
-ARG JAR_FILE=target/*.jar
+WORKDIR /app
 
-# Copy the compiled JAR file into the container's root directory
-COPY ${JAR_FILE} app.jar
+# Install Maven and copy project files
+RUN apt-get update && apt-get install -y maven
 
-# Define the command that runs the application
-ENTRYPOINT ["java","-jar","/app.jar"]
+COPY pom.xml .
+RUN mvn dependency:go-offline
+
+COPY src ./src
+
+# Build the jar
+RUN mvn clean package -DskipTests
+
+# Run the worker Spring Boot app
+CMD ["java", "-jar", "target/test-runner-worker-0.0.1-SNAPSHOT.jar"]

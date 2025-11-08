@@ -1,37 +1,39 @@
-package com.yourcompany.automation.worker.config;
+package com.yourcompany.automation.worker.config; // Ensure correct package
 
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
-import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.amqp.core.TopicExchange; // Use TopicExchange
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * Defines the RabbitMQ Queue, Exchange, and Binding for the Worker (Consumer).
+ * Ensures the worker can declare these components if the API hasn't yet.
+ */
 @Configuration
 public class RabbitMQConfig {
 
-    // Defines the Queue for stable connection/listening in the cluster
+    // Use the same constants as the API module
+    public static final String QUEUE_NAME = "test.execution.queue";
+    public static final String EXCHANGE_NAME = "test.execution.exchange";
+    // Routing key pattern the worker listens for (matches API's publish key)
+    public static final String ROUTING_KEY_PATTERN = "test.run.#";
+
     @Bean
-    public Queue jobQueue() {
-        return new Queue("test.run.queue", true);
+    Queue queue() {
+        return new Queue(QUEUE_NAME, true);
     }
 
     @Bean
-    public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+    TopicExchange exchange() {
+        // Ensure this is a TopicExchange
+        return new TopicExchange(EXCHANGE_NAME, true, false);
     }
 
-    // CRITICAL FIX: Custom Container Factory to prevent application crash on bad messages (Sprint 2 Fix)
     @Bean
-    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
-        SimpleRabbitListenerContainerFactory factory = new SimpleRabbitListenerContainerFactory();
-        factory.setConnectionFactory(connectionFactory);
-        factory.setMessageConverter(jsonMessageConverter);
-
-        // This stops the infinite requeue loop and prevents context crash
-        factory.setDefaultRequeueRejected(false);
-
-        return factory;
+    Binding binding(Queue queue, TopicExchange exchange) {
+        // Binds the queue to the exchange with the wildcard routing key pattern
+        return BindingBuilder.bind(queue).to(exchange).with(ROUTING_KEY_PATTERN);
     }
 }

@@ -1,41 +1,109 @@
 package com.yourcompany.automation.api.service;
 
-import com.yourcompany.automation.api.model.TestRun;
+import com.yourcompany.automation.api.common.RunStatus;
+import com.yourcompany.automation.api.config.RabbitMQConfig;
+import com.yourcompany.automation.api.dto.RunStatusUpdateRequest;
+import com.yourcompany.automation.api.entity.TestRun;
+import com.yourcompany.automation.api.model.TestRunRequest;
 import com.yourcompany.automation.api.repository.TestRunRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.HashMap;
-import java.util.Map;
 
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+/**
+ * Business logic for scheduling and managing test execution status (PB1, PB5).
+ */
 @Service
+@Slf4j
 public class TestRunService {
 
-    private final TestRunRepository testRunRepository;
+    private final TestRunRepository runRepository;
     private final RabbitTemplate rabbitTemplate;
 
     @Autowired
-    public TestRunService(TestRunRepository testRunRepository, RabbitTemplate rabbitTemplate) {
-        this.testRunRepository = testRunRepository;
+    public TestRunService(TestRunRepository runRepository, RabbitTemplate rabbitTemplate) {
+        this.runRepository = runRepository;
         this.rabbitTemplate = rabbitTemplate;
     }
 
+    /**
+     * Schedules a new test run: saves metadata and queues the job.
+     * @param request The user's requested job configuration.
+     * @return The persisted TestRun entity.
+     */
     @Transactional
-    public TestRun scheduleNewRun(String projectName) {
-        TestRun newRun = new TestRun(projectName);
-        newRun = testRunRepository.save(newRun);
+    public TestRun scheduleTestRun(TestRunRequest request) {
+        log.info("Scheduling new test run for tags: {}", request.getTags());
 
-        String queueName = "test.run.queue";
+        // 1. Create and Persist Initial Run Metadata (PB5)
+        TestRun run = new TestRun();
+        run.setTags(request.getTags().stream().collect(Collectors.joining(",")));
+        run.setEnvironment(request.getEnvironment());
+        run.setStatus(RunStatus.SCHEDULED);
 
-        // FIX: Send a generic Map payload
-        Map<String, Object> jobPayload = new HashMap<>();
-        jobPayload.put("runId", newRun.getId());
-        jobPayload.put("projectName", projectName);
-        jobPayload.put("testTag", "ALL");
+        TestRun persistedRun = runRepository.save(run);
+        log.info("Test Run persisted with ID: {}", persistedRun.getId());
 
-        rabbitTemplate.convertAndSend(queueName, jobPayload);
+        // 2. Update the request object with the new unique ID
+        request.setRunId(persistedRun.getId());
 
-        return newRun;
+        // 3. Queue the Job (Messaging Layer)
+        try {
+            rabbitTemplate.convertAndSend(
+                    RabbitMQConfig.EXCHANGE_NAME,
+                    RabbitMQConfig.ROUTING_KEY,
+                    request
+            );
+            log.info("Test Run (ID: {}) successfully queued for execution.", persistedRun.getId());
+        } catch (Exception e) {
+            persistedRun.setStatus(RunStatus.ERROR);
+            runRepository.save(persistedRun);
+            log.error("Failed to queue test run {}.", persistedRun.getId(), e);
+            throw new RuntimeException("Messaging failed, check RabbitMQ connection.", e);
+        }
+
+        return persistedRun;
+    }
+
+    /**
+     * Finds a TestRun entity by ID.
+     */
+    public TestRun getRunDetails(Long id) {
+        return runRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Test Run not found: " + id));
+    }
+
+    /**
+     * Worker calls this to update the final status and reporting metrics (PB5, PB4).
+     */
+    @Transactional
+    public TestRun updateRunStatus(Long id, RunStatusUpdateRequest updateRequest) {
+        Optional<TestRun> runOptional = runRepository.findById(id);
+
+        // *** THIS IS THE JAVA 8 COMPATIBILITY FIX ***
+        if (!runOptional.isPresent()) {
+            throw new RuntimeException("Test Run not found for update: " + id);
+        }
+
+        TestRun run = runOptional.get();
+
+        log.info("Updating status for Run ID {} from {} to {}",
+                id, run.getStatus(), updateRequest.getStatus());
+
+        // Update fields based on the DTO from the worker
+        run.setStatus(updateRequest.getStatus());
+        run.setFinishedAt(updateRequest.getFinishedAt());
+        run.setTotalTests(updateRequest.getTotalTests());
+        run.setPassedTests(updateRequest.getPassedTests());
+        run.setFailedTests(updateRequest.getFailedTests());
+        run.setReportUrl(updateRequest.getReportUrl());
+
+        return runRepository.save(run);
     }
 }
+

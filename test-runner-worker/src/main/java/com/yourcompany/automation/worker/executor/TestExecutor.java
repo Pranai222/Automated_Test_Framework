@@ -1,91 +1,104 @@
 package com.yourcompany.automation.worker.executor;
 
-import com.yourcompany.automation.worker.reporting.ReportGenerator;
+import com.yourcompany.automation.worker.common.RunStatus; // Assuming RunStatus is needed
+import com.yourcompany.automation.worker.model.TestRunRequest;
+import com.yourcompany.automation.worker.service.ResultReporter;
+import lombok.extern.slf4j.Slf4j;
+import org.openqa.selenium.WebDriver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.Map;
+// Required imports for TestNG execution if this class runs tests directly
+// import org.testng.TestNG;
+// import org.testng.xml.XmlClass;
+// import org.testng.xml.XmlSuite;
+// import org.testng.xml.XmlTest;
 
+import java.time.LocalDateTime;
+// Required imports if this class manages counts directly
+// import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * Older or alternative class for executing tests.
+ * NOTE: The primary execution path seems to be TestExecutionManager.
+ * Ensure this class is still needed and used correctly.
+ */
 @Component
+@Slf4j
 public class TestExecutor {
 
-    private final ReportGenerator reportGenerator;
+    private final DriverFactory driverFactory;
+    private final ResultReporter resultReporter;
+
+    // Assuming this class might manage its own counts if run independently
+    // private final AtomicInteger totalTests = new AtomicInteger(0);
+    // private final AtomicInteger passedTests = new AtomicInteger(0);
+    // private final AtomicInteger failedTests = new AtomicInteger(0);
 
     @Autowired
-    public TestExecutor(ReportGenerator reportGenerator) {
-        this.reportGenerator = reportGenerator;
+    public TestExecutor(DriverFactory driverFactory, ResultReporter resultReporter) {
+        this.driverFactory = driverFactory;
+        this.resultReporter = resultReporter;
     }
 
-    // FIX: Method signature receives generic Map payload (Sprint 2 fix)
-    public void executeTests(Map<String, Object> jobPayload) {
+    /**
+     * Example method that might execute tests directly (needs full implementation).
+     * @param request The job details.
+     */
+    public void executeTests(TestRunRequest request) {
+        Long runId = request.getRunId();
+        String browser = request.getTargetBrowser();
+        log.info("TestExecutor starting execution for Run ID: {} with browser: {}", runId, browser);
 
-        // Extract required values from the Map
-        Long runId = ((Number) jobPayload.get("runId")).longValue();
-        String projectName = (String) jobPayload.get("projectName");
+        // Reset counts if managed here
+        // totalTests.set(0); passedTests.set(0); failedTests.set(0);
 
-        // CRITICAL FIX: ExecutorService is created here to ensure reusability for every job.
-        ExecutorService executorService = Executors.newFixedThreadPool(4);
+        WebDriver driver = null;
+        boolean success = false;
+        String finalStatus = "ERROR"; // Default status
+        String reportLink = null; // Placeholder
 
-        System.out.println("\n--- Starting PARALLEL EXECUTION for Run ID: " + runId + " ---");
-
-        // 1. Submit Tasks to the Thread Pool (PB3: Parallel Execution)
-        executorService.submit(new TestTask(runId, "API_CHECKOUT_TEST", 3000));
-        executorService.submit(new TestTask(runId, "WEB_LOGIN_TEST", 5000));
-        executorService.submit(new TestTask(runId, "API_SEARCH_TEST", 2000));
-
-        // 2. Gracefully Shut Down and Wait for Completion
-        executorService.shutdown();
         try {
-            if (executorService.awaitTermination(10, TimeUnit.SECONDS)) {
-                System.out.println("--- Execution CONCURRENCY COMPLETE for Run ID: " + runId + " ---");
-            } else {
-                executorService.shutdownNow();
-            }
-        } catch (InterruptedException e) {
-            executorService.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
+            // Get driver instance for this execution thread
+            // This assumes DriverFactory might be static or needs adaptation
+            driver = DriverFactory.getDriver(browser);
 
-        // 3. Trigger Report Generation (PB4)
-        String reportLink = reportGenerator.generate(jobPayload);
-        System.out.println("[Executor] Report generated successfully: " + reportLink);
-    }
+            // --- Placeholder for actual test execution logic ---
+            log.info("Executing placeholder tests for Run ID: {}", runId);
+            // Example: driver.get("http://example.com");
+            // Perform actions and assertions...
+            // Increment totalTests, passedTests, failedTests based on results
+            // totalTests.incrementAndGet();
+            // passedTests.incrementAndGet();
+            Thread.sleep(2000); // Simulate test work
 
-    // Private inner Runnable class (TestTask)
-    private static class TestTask implements Runnable {
-        private final Long runId;
-        private final String testName; // <--- This is the correct field name
-        private final long duration;
+            success = true; // Assume success for now
+            finalStatus = "COMPLETED"; // Update status based on actual results
 
-        public TestTask(Long runId, String testName, long duration) {
-            // FIX: Correct assignment of parameters
-            this.runId = runId;
-            this.testName = testName; // <--- The assignment is now correct
-            this.duration = duration;
-        }
+            log.info("Test execution simulation completed for Run ID: {}", runId);
+            // --- End Placeholder ---
 
-        @Override
-        public void run() {
-            String threadName = Thread.currentThread().getName();
+        } catch (Exception e) {
+            log.error("Error during test execution for Run ID: {}", runId, e);
+            // failedTests.incrementAndGet(); // Increment failure count
+            finalStatus = "FAILED"; // Or ERROR depending on exception type
 
-            // Fix: Synchronous output
-            synchronized (System.out) {
-                System.out.printf("[%s] Starting task '%s' (Run: %d) for %dms...\n", threadName, testName, runId, duration);
-                System.out.flush();
-            }
+        } finally {
+            // Ensure driver is quit even if tests fail
+            DriverFactory.quitDriver();
 
-            try {
-                Thread.sleep(duration);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-
-            synchronized (System.out) {
-                System.out.printf("[%s] Finished task '%s'.\n", threadName, testName);
-                System.out.flush();
-            }
+            // --- FIX for Line 77 ---
+            // Call the correct method on ResultReporter with the expected parameters.
+            // You might need to adjust where total/passed/failed counts come from.
+            log.info("Reporting final status '{}' for Run ID: {}", finalStatus, runId);
+            resultReporter.reportFinalStatus(
+                    runId,
+                    RunStatus.valueOf(finalStatus.toUpperCase()), // Convert String status to Enum
+                    1, // Placeholder - replace with actual totalTests count
+                    success ? 1 : 0, // Placeholder - replace with actual passedTests count
+                    success ? 0 : 1, // Placeholder - replace with actual failedTests count
+                    LocalDateTime.now(),
+                    reportLink // Placeholder for actual report link
+            );
         }
     }
 }
