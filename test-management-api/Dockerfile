@@ -1,13 +1,11 @@
-# Start from a reliable Java environment
-FROM eclipse-temurin:17-jdk-jammy
+FROM maven:3.9.4-eclipse-temurin-17 AS builder
+WORKDIR /app
+COPY pom.xml .
+COPY src ./src
+RUN mvn clean package -DskipTests
 
-
-
-# Define the JAR file location created by Maven
-ARG JAR_FILE=target/*.jar
-
-# Copy the compiled JAR file into the container's root directory
-COPY ${JAR_FILE} app.jar
-
-# Define the command that runs the application
-ENTRYPOINT ["java","-jar","/app.jar"]
+FROM eclipse-temurin:17-jdk
+WORKDIR /app
+COPY --from=builder /app/target/test-management-api-0.0.1-SNAPSHOT.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

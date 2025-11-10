@@ -8,9 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.stereotype.Component;
 
-/**
- * Listens to the RabbitMQ queue for incoming test execution jobs.
- */
 @Component
 @Slf4j
 public class WorkerListener {
@@ -22,34 +19,39 @@ public class WorkerListener {
         this.testExecutionManager = testExecutionManager;
     }
 
-    /**
-     * Receives messages from the test execution queue.
-     * Spring AMQP automatically converts the JSON payload to TestRunRequest
-     * because we configured the Jackson2JsonMessageConverter.
-     *
-     * @param request The deserialized job payload.
-     */
-    @RabbitListener(queues = "${rabbitmq.queue.name:test.execution.queue}") // Use property or default
+    @RabbitListener(queues = "test.execution.queue")
     public void receiveMessage(@Payload TestRunRequest request) {
+        process("MAIN QUEUE", request);
+    }
+
+    @RabbitListener(queues = "test.new.execution.queue")
+    public void receiveMessageFromNewQueue(@Payload TestRunRequest request) {
+        process("NEW QUEUE", request);
+    }
+
+    @RabbitListener(queues = "test.api.execution.queue")
+    public void receiveMessageFromApiQueue(@Payload TestRunRequest request) {
+        process("API QUEUE", request);
+    }
+
+    @RabbitListener(queues = "test.db.execution.queue")
+    public void receiveMessageFromDbQueue(@Payload TestRunRequest request) {
+        process("DB QUEUE", request);
+    }
+
+    private void process(String queueType, TestRunRequest request) {
         if (request == null || request.getRunId() == null) {
-            log.error("Received invalid or incomplete message. Discarding.");
-            // Consider sending to a dead-letter queue
+            log.error("[{}] Invalid message received.", queueType);
             return;
         }
 
-        // --- FIX 2: Removed getProjectName() ---
-        log.info("Worker received job for Run ID: {} - Tags: {}",
-                request.getRunId(), request.getTags());
+        log.info("[{}] Received Run ID: {} - Tags: {}", queueType, request.getRunId(), request.getTags());
 
         try {
-            // Hand off execution to the TestExecutionManager
             testExecutionManager.runTests(request);
-            log.info("Successfully completed execution for Run ID: {}", request.getRunId());
-
+            log.info("[{}] Successfully completed Run ID: {}", queueType, request.getRunId());
         } catch (Exception e) {
-            log.error("Fatal error during test execution for Run ID {}: {}", request.getRunId(), e.getMessage(), e);
-            // Consider updating the Run status to ERROR via ResultReporter here
-            // resultReporter.reportErrorStatus(request.getRunId(), e);
+            log.error("[{}] Error while processing Run ID {}: {}", queueType, request.getRunId(), e.getMessage(), e);
         }
     }
 }

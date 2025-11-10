@@ -1,27 +1,48 @@
 package com.yourcompany.automation.api.model;
 
 import com.yourcompany.automation.api.common.RunStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.LocalDateTime;
 
 /**
- * DTO (Data Transfer Object) for a TestRun.
- * This is the "Model" object returned by the API to the client.
- * It is distinct from the database Entity.
- * This file contains the 'setScheduledAt' method (via @Data) that your mapper needs.
+ * Data Transfer Object (DTO) for exposing Test Run details via API.
+ * This is distinct from the Entity class — used to control JSON response fields.
  */
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class TestRun {
+
     private Long id;
-    private LocalDateTime scheduledAt; // <-- This field provides the missing method
-    private LocalDateTime startedAt;
-    private LocalDateTime finishedAt;
-    private RunStatus status;
+
     private String tags;
     private String environment;
+
+    private RunStatus status;
+
+    private LocalDateTime scheduledAt;
+    private LocalDateTime startedAt;
+    private LocalDateTime finishedAt;
+
     private Integer totalTests;
     private Integer passedTests;
     private Integer failedTests;
-    private String reportUrl;
-}
 
+    // Optional for skipped tests (if needed)
+    private Integer skippedTests;
+
+    private String reportUrl;
+
+    // Computed field (not stored in DB) — used only in JSON
+    public Integer getSuccessRate() {
+        if (totalTests != null && totalTests > 0 && passedTests != null) {
+            return (int) ((passedTests * 100.0) / totalTests);
+        }
+        return null;
+    }
+}

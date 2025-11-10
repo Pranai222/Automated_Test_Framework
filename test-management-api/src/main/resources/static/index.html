@@ -1,0 +1,81 @@
+<h2>Test Management Dashboard</h2>
+<button id="downloadAll" style="background-color: #007bff; color: white; padding: 10px; border: none; border-radius: 6px; cursor: pointer;">
+    Download CSV
+</button>
+
+<table id="runsTable" border="1" cellspacing="0" cellpadding="10" style="width:100%; border-collapse:collapse;">
+    <thead style="background:#222; color:white;">
+    <tr>
+        <th>Run ID</th>
+        <th>Tags</th>
+        <th>Environment</th>
+        <th>Status</th>
+        <th>Passed</th>
+        <th>Failed</th>
+        <th>Started</th>
+        <th>Completed</th>
+        <th>Allure Report</th>
+        <th>Download</th>
+    </tr>
+    </thead>
+    <tbody></tbody>
+</table>
+
+<script>
+    async function loadRuns() {
+      const res = await fetch("/api/runs");
+      const runs = await res.json();
+      const tbody = document.querySelector("#runsTable tbody");
+      tbody.innerHTML = "";
+
+      runs.forEach(run => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${run.id}</td>
+          <td>${run.tags || "-"}</td>
+          <td>${run.environment || "-"}</td>
+          <td>${run.status}</td>
+          <td>${run.passedTests ?? "-"}</td>
+          <td>${run.failedTests ?? "-"}</td>
+          <td>${run.startedAt || "-"}</td>
+          <td>${run.finishedAt || "-"}</td>
+          <td>${run.reportUrl ? `<a href="${run.reportUrl}" target="_blank">View</a>` : "-"}</td>
+          <td><button onclick="downloadRun(${run.id})">Download</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function convertToCSV(data) {
+      const header = Object.keys(data[0]).join(",");
+      const rows = data.map(r => Object.values(r).map(v => `"${v ?? ''}"`).join(","));
+      return [header, ...rows].join("\n");
+    }
+
+    function downloadCSV(filename, csvData) {
+      const blob = new Blob([csvData], { type: "text/csv" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    async function downloadRun(runId) {
+      const res = await fetch(`/api/runs/${runId}`);
+      const run = await res.json();
+      const csv = convertToCSV([run]);
+      downloadCSV(`run_${runId}.csv`, csv);
+    }
+
+    document.getElementById("downloadAll").addEventListener("click", async () => {
+      const res = await fetch("/api/runs");
+      const runs = await res.json();
+      const csv = convertToCSV(runs);
+      downloadCSV("all_test_runs.csv", csv);
+    });
+
+    setInterval(loadRuns, 5000); // auto-refresh every 5 seconds
+    loadRuns();
+</script>

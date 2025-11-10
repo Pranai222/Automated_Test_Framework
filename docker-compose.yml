@@ -1,3 +1,5 @@
+version: "3.8"
+
 networks:
   testnet:
     driver: bridge
@@ -8,13 +10,16 @@ volumes:
   reports-volume:
 
 services:
+  # ------------------------------------------------------------
+  # 1. MySQL Database
+  # ------------------------------------------------------------
   mysql:
     image: mysql:8.0
     container_name: mysql-db
     command: --default-authentication-plugin=mysql_native_password
     environment:
-      MYSQL_ROOT_PASSWORD: "rootpassword"
-      MYSQL_DATABASE: "test_framework_db"
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: test_framework_db
     ports:
       - "3307:3306"
     volumes:
@@ -29,12 +34,15 @@ services:
       - testnet
     restart: unless-stopped
 
+  # ------------------------------------------------------------
+  # 2. RabbitMQ Broker (Job Queue)
+  # ------------------------------------------------------------
   rabbitmq:
     image: rabbitmq:3-management-alpine
     container_name: rabbitmq-broker
     ports:
       - "5672:5672"
-      - "15673:15672"
+      - "15672:15672" # RabbitMQ Management UI
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
       interval: 10s
@@ -45,6 +53,9 @@ services:
       - testnet
     restart: unless-stopped
 
+  # ------------------------------------------------------------
+  # 3. Selenium Grid (for browser automation)
+  # ------------------------------------------------------------
   selenium:
     image: selenium/standalone-chrome:latest
     container_name: selenium-chrome
@@ -61,6 +72,9 @@ services:
       - testnet
     restart: unless-stopped
 
+  # ------------------------------------------------------------
+  # 4. API Management Service (Publisher)
+  # ------------------------------------------------------------
   api:
     build:
       context: ./test-management-api
@@ -69,10 +83,10 @@ services:
     ports:
       - "8086:8080"
     environment:
-      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/test_framework_db?useSSL=false&allowPublicKeyRetrieval=true"
-      SPRING_DATASOURCE_USERNAME: "root"
-      SPRING_DATASOURCE_PASSWORD: "rootpassword"
-      SPRING_RABBITMQ_HOST: "rabbitmq"
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/test_framework_db?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: rootpassword
+      SPRING_RABBITMQ_HOST: rabbitmq-broker
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -84,27 +98,62 @@ services:
       - testnet
     restart: unless-stopped
 
+  # ------------------------------------------------------------
+  # 5. Allure Report Server
+  # ------------------------------------------------------------
+  allure:
+    image: frankescobar/allure-docker-service
+    container_name: allure-server
+    ports:
+      - "5050:5050"
+    environment:
+      CHECK_RESULTS_EVERY_SECONDS: 5
+    volumes:
+      - reports-volume:/app/allure-results
+    networks:
+      - testnet
+    restart: unless-stopped
+
+  # ------------------------------------------------------------
+  # 6. Test Runner Worker (Consumer)
+  # ------------------------------------------------------------
   worker:
     build:
       context: ./test-runner-worker
       dockerfile: Dockerfile
     container_name: test-runner-worker
     environment:
-      SPRING_RABBITMQ_HOST: "rabbitmq"
-      API_MANAGEMENT_URL: "http://api:8080"
-      SELENIUM_GRID_URL: "http://selenium:4444/wd/hub"
-      TARGET_API_URL: "https://reqres.in/api"
+      SPRING_RABBITMQ_HOST: rabbitmq-broker
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: guest
+      SPRING_RABBITMQ_PASSWORD: guest
+
+      # RabbitMQ listener concurrency settings
+      SPRING_RABBITMQ_LISTENER_SIMPLE_CONCURRENCY: 3
+      SPRING_RABBITMQ_LISTENER_SIMPLE_MAX_CONCURRENCY: 6
+      SPRING_RABBITMQ_LISTENER_SIMPLE_PREFETCH: 1
+
+      # Worker-level parallel thread pool for TestNG runs
+      WORKER_THREAD_POOL: 2  # <-- runs up to 5 test jobs per worker in parallel
+
+      API_MANAGEMENT_URL: http://api:8080
+      SELENIUM_GRID_URL: http://selenium:4444/wd/hub
+      TARGET_API_URL: https://reqres.in/api
+
       JAVA_TOOL_OPTIONS: >
         -Dallure.results.directory=/reports/allure-results
         -DTARGET_API_URL=https://reqres.in/api
-      REQRES_API_KEY: "reqres-free-v1"
+
+      REQRES_API_KEY: reqres-free-v1
+
+      # Disable OpenTelemetry
       OTEL_SDK_DISABLED: "true"
       OTEL_TRACES_EXPORTER: "none"
       OTEL_METRICS_EXPORTER: "none"
       OTEL_LOGS_EXPORTER: "none"
     volumes:
       - maven-cache:/root/.m2
-      - reports-volume:/reports
+      - ./reports:/reports
     depends_on:
       rabbitmq:
         condition: service_healthy

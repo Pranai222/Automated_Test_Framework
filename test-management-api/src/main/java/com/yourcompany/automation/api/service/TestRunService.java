@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -40,7 +41,7 @@ public class TestRunService {
     public TestRun scheduleTestRun(TestRunRequest request) {
         log.info("Scheduling new test run for tags: {}", request.getTags());
 
-        // 1. Create and Persist Initial Run Metadata (PB5)
+        // 1. Create and Persist Initial Run Metadata
         TestRun run = new TestRun();
         run.setTags(request.getTags().stream().collect(Collectors.joining(",")));
         run.setEnvironment(request.getEnvironment());
@@ -52,7 +53,7 @@ public class TestRunService {
         // 2. Update the request object with the new unique ID
         request.setRunId(persistedRun.getId());
 
-        // 3. Queue the Job (Messaging Layer)
+        // 3. Queue the Job
         try {
             rabbitTemplate.convertAndSend(
                     RabbitMQConfig.EXCHANGE_NAME,
@@ -71,6 +72,13 @@ public class TestRunService {
     }
 
     /**
+     * Returns all test runs for dashboard display.
+     */
+    public List<TestRun> getAllRuns() {
+        return runRepository.findAll();
+    }
+
+    /**
      * Finds a TestRun entity by ID.
      */
     public TestRun getRunDetails(Long id) {
@@ -79,13 +87,12 @@ public class TestRunService {
     }
 
     /**
-     * Worker calls this to update the final status and reporting metrics (PB5, PB4).
+     * Worker calls this to update the final status and reporting metrics.
      */
     @Transactional
     public TestRun updateRunStatus(Long id, RunStatusUpdateRequest updateRequest) {
         Optional<TestRun> runOptional = runRepository.findById(id);
 
-        // *** THIS IS THE JAVA 8 COMPATIBILITY FIX ***
         if (!runOptional.isPresent()) {
             throw new RuntimeException("Test Run not found for update: " + id);
         }
@@ -95,7 +102,6 @@ public class TestRunService {
         log.info("Updating status for Run ID {} from {} to {}",
                 id, run.getStatus(), updateRequest.getStatus());
 
-        // Update fields based on the DTO from the worker
         run.setStatus(updateRequest.getStatus());
         run.setFinishedAt(updateRequest.getFinishedAt());
         run.setTotalTests(updateRequest.getTotalTests());
@@ -106,4 +112,3 @@ public class TestRunService {
         return runRepository.save(run);
     }
 }
-

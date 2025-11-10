@@ -1,55 +1,86 @@
 package com.yourcompany.automation.api.config;
 
-import org.springframework.amqp.core.Binding;
-import org.springframework.amqp.core.BindingBuilder;
-import org.springframework.amqp.core.Queue;
-import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory; // Import ConnectionFactory
-import org.springframework.amqp.rabbit.core.RabbitTemplate;       // Import RabbitTemplate
-import org.springframework.amqp.support.converter.MessageConverter; // Import MessageConverter
+import org.springframework.amqp.core.*;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Defines the RabbitMQ Queue, Exchange, Binding, and Template for the API (Publisher).
- * Configures the RabbitTemplate to use JSON message conversion.
+ * Defines all RabbitMQ Queues, Exchanges, and Bindings.
  */
 @Configuration
 public class RabbitMQConfig {
 
+    // Queues
     public static final String QUEUE_NAME = "test.execution.queue";
-    public static final String EXCHANGE_NAME = "test.execution.exchange";
-    public static final String ROUTING_KEY = "test.run.schedule"; // Key API uses to publish
+    public static final String NEW_QUEUE_NAME = "test.new.execution.queue";
+    public static final String API_QUEUE_NAME = "test.api.execution.queue";
+    public static final String DB_QUEUE_NAME = "test.db.execution.queue";
 
+    // Exchange
+    public static final String EXCHANGE_NAME = "test.execution.exchange";
+
+    // Routing Keys
+    public static final String ROUTING_KEY_MAIN = "test.run.schedule";
+    public static final String ROUTING_KEY_NEW = "test.run.new";
+    public static final String ROUTING_KEY_API = "test.run.api";
+    public static final String ROUTING_KEY_DB = "test.run.db";
+    public static final String ROUTING_KEY = ROUTING_KEY_MAIN; // legacy alias for compatibility
+
+    // Declare Queues
     @Bean
-    Queue queue() {
+    Queue mainQueue() {
         return new Queue(QUEUE_NAME, true);
     }
 
+    @Bean
+    Queue newQueue() {
+        return new Queue(NEW_QUEUE_NAME, true);
+    }
+
+    @Bean
+    Queue apiQueue() {
+        return new Queue(API_QUEUE_NAME, true);
+    }
+
+    @Bean
+    Queue dbQueue() {
+        return new Queue(DB_QUEUE_NAME, true);
+    }
+
+    // Exchange
     @Bean
     TopicExchange exchange() {
         return new TopicExchange(EXCHANGE_NAME, true, false);
     }
 
+    // Bindings
     @Bean
-    Binding binding(Queue queue, TopicExchange exchange) {
-        // Queue listens for messages matching 'test.run.*' pattern
-        return BindingBuilder.bind(queue).to(exchange).with("test.run.#");
+    Binding mainQueueBinding(Queue mainQueue, TopicExchange exchange) {
+        return BindingBuilder.bind(mainQueue).to(exchange).with("test.run.#");
     }
 
-    /**
-     * --- THIS IS THE FIX ---
-     * Defines the RabbitTemplate bean used for sending messages.
-     * Explicitly sets the JSON message converter.
-     * * @param connectionFactory Spring Boot's auto-configured connection factory.
-     * @param messageConverter The Jackson2JsonMessageConverter bean defined in JsonMessageConverterConfig.
-     * @return A configured RabbitTemplate.
-     */
     @Bean
-    public RabbitTemplate rabbitTemplate(final ConnectionFactory connectionFactory, final MessageConverter messageConverter) {
-        final RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
-        // Set the message converter to use JSON
-        rabbitTemplate.setMessageConverter(messageConverter);
-        return rabbitTemplate;
+    Binding newQueueBinding(Queue newQueue, TopicExchange exchange) {
+        return BindingBuilder.bind(newQueue).to(exchange).with(ROUTING_KEY_NEW);
+    }
+
+    @Bean
+    Binding apiQueueBinding(Queue apiQueue, TopicExchange exchange) {
+        return BindingBuilder.bind(apiQueue).to(exchange).with(ROUTING_KEY_API);
+    }
+
+    @Bean
+    Binding dbQueueBinding(Queue dbQueue, TopicExchange exchange) {
+        return BindingBuilder.bind(dbQueue).to(exchange).with(ROUTING_KEY_DB);
+    }
+
+    @Bean
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter messageConverter) {
+        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        template.setMessageConverter(messageConverter);
+        return template;
     }
 }

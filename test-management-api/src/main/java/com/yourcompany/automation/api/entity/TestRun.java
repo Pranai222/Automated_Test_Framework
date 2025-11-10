@@ -2,21 +2,27 @@ package com.yourcompany.automation.api.entity;
 
 import com.yourcompany.automation.api.common.RunStatus;
 import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
+
 import java.time.LocalDateTime;
 
-/**
- * JPA Entity representing a test run record persisted in the MySQL Database (PB5).
- */
 @Entity
 @Table(name = "test_runs")
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class TestRun {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Builder.Default
+    @Column(nullable = false, updatable = false)
     private LocalDateTime scheduledAt = LocalDateTime.now();
 
     @Column
@@ -25,27 +31,33 @@ public class TestRun {
     @Column
     private LocalDateTime finishedAt;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private RunStatus status = RunStatus.SCHEDULED;
 
-    // Store the original request details for historical tracking
     @Column(length = 1024)
     private String tags;
 
     @Column(length = 50)
     private String environment;
 
-    // Reporting details (updated by the Worker service)
+    @Builder.Default
     @Column
-    private Integer totalTests;
+    private Integer totalTests = 0;
 
+    @Builder.Default
     @Column
-    private Integer passedTests;
+    private Integer passedTests = 0;
 
+    @Builder.Default
     @Column
-    private Integer failedTests;
+    private Integer failedTests = 0;
+
+    @Builder.Default
+    @Column
+    private Integer skippedTests = 0;
 
     @Column(length = 255)
-    private String reportUrl; // Link to the final HTML report (PB4)
+    private String reportUrl;
 }

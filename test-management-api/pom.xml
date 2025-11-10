@@ -4,48 +4,56 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Parent POM Definition -->
+    <!-- Use official Spring Boot parent instead of missing internal one -->
     <parent>
-        <groupId>com.yourcompany.automation</groupId>
-        <artifactId>automated-regression-framework3</artifactId>
-        <version>0.0.1-SNAPSHOT</version>
-        <relativePath>../pom.xml</relativePath> <!-- Find parent in root directory -->
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>3.1.2</version>
+        <relativePath/> <!-- Always fetch from Maven Central -->
     </parent>
 
+    <groupId>com.yourcompany.automation</groupId>
     <artifactId>test-management-api</artifactId>
-    <name>TestManagementApi</name>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>Test Management API</name>
     <description>API for scheduling and managing test runs</description>
 
+    <properties>
+        <java.version>17</java.version>
+    </properties>
+
     <dependencies>
-        <!-- Spring Boot Starters (versions managed by parent) -->
+        <!-- Core Spring Boot dependencies -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-amqp</artifactId> <!-- RabbitMQ -->
         </dependency>
 
-        <!-- Database Driver (version managed by parent) -->
+        <!-- MySQL Driver -->
         <dependency>
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Utilities (version managed by parent) -->
+        <!-- Lombok -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <optional>true</optional>
         </dependency>
 
-        <!-- Test Dependencies (version managed by parent) -->
+        <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -55,27 +63,14 @@
 
     <build>
         <plugins>
-            <!--
-              Spring Boot Maven Plugin:
-              Version is now correctly inherited from the spring-boot-starter-parent.
-            -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <configuration>
-                    <!-- This fixes the "Unable to find main class" error -->
                     <mainClass>com.yourcompany.automation.api.TestManagementApiApplication</mainClass>
                 </configuration>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                    </execution>
-                </executions>
             </plugin>
         </plugins>
     </build>
 
 </project>
-
